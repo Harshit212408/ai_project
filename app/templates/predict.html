@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Check Symptoms — MediScan AI{% endblock %}
+
+{% block content %}
+<div class="predict-page">
+  <div class="predict-header">
+    <span class="section-tag">AI Analysis</span>
+    <h1 class="predict-title">Select Your Symptoms</h1>
+    <p class="predict-subtitle">Click all symptoms you are currently experiencing. Select at least 2 for an accurate prediction.</p>
+  </div>
+
+  {% if not model_ready %}
+  <div class="model-warning">
+    ⚠️ The ML model has not been trained yet. Please run <code>python ml/train_model.py</code> from the project root first.
+  </div>
+  {% endif %}
+
+  <form method="POST" action="{{ url_for('predict.run_prediction') }}" id="predictForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <!-- Search + counter bar -->
+    <div class="predict-toolbar">
+      <div class="symptom-search-wrap">
+        <span class="input-icon">🔍</span>
+        <input type="text" id="symptomSearch" class="symptom-search" placeholder="Search symptoms…" autocomplete="off" />
+      </div>
+      <div class="selected-counter">
+        <span id="selectedCount">0</span> symptom(s) selected
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" id="clearAll">Clear All</button>
+    </div>
+
+    <!-- Category tabs -->
+    <div class="category-tabs" id="categoryTabs" role="tablist">
+      <button type="button" class="tab-btn active" data-cat="all" role="tab">All</button>
+      {% for cat_name in categories %}
+        <button type="button" class="tab-btn" data-cat="{{ loop.index }}" role="tab">{{ cat_name }}</button>
+      {% endfor %}
+    </div>
+
+    <!-- Selected symptoms bar -->
+    <div class="selected-bar" id="selectedBar">
+      <p class="selected-bar-empty">Your selected symptoms will appear here…</p>
+    </div>
+
+    <!-- Symptom grids per category -->
+    {% for cat_name, symptoms in categories.items() %}
+    <div class="symptom-category" data-cat-id="{{ loop.index }}" data-cat-name="{{ cat_name }}">
+      <h3 class="cat-label">{{ cat_name }}</h3>
+      <div class="symptom-chips">
+        {% for symptom in symptoms %}
+          <label class="chip" for="s_{{ symptom }}">
+            <input type="checkbox" name="symptoms" value="{{ symptom }}" id="s_{{ symptom }}" class="chip-input" />
+            <span class="chip-text">{{ symptom | replace('_', ' ') | title }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+
+    <!-- Submit -->
+    <div class="predict-submit">
+      <p class="predict-disclaimer">
+        🛡️ Your data is encrypted and stored securely. This tool provides guidance only — always consult a doctor.
+      </p>
+      <button type="submit" class="btn btn-primary btn-lg predict-btn" id="submitBtn" {% if not model_ready %}disabled{% endif %}>
+        <span class="btn-text">Analyse Symptoms →</span>
+        <span class="btn-loading" style="display:none">Analysing…</span>
+      </button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const allChips = document.querySelectorAll('.chip-input');
+const selectedCount = document.getElementById('selectedCount');
+const selectedBar = document.getElementById('selectedBar');
+const clearAllBtn = document.getElementById('clearAll');
+const searchInput = document.getElementById('symptomSearch');
+const tabs = document.querySelectorAll('.tab-btn');
+const categories = document.querySelectorAll('.symptom-category');
+
+function updateSelectedBar() {
+  const checked = [...allChips].filter(c => c.checked);
+  selectedCount.textContent = checked.length;
+  if (checked.length === 0) {
+    selectedBar.innerHTML = '<p class="selected-bar-empty">Your selected symptoms will appear here…</p>';
+  } else {
+    selectedBar.innerHTML = checked.map(c =>
+      `<span class="selected-tag" data-id="${c.id}">
+        ${c.value.replace(/_/g,' ').replace(/\b\w/g,l=>l.toUpperCase())}
+        <button type="button" class="tag-remove" data-id="${c.id}">×</button>
+      </span>`
+    ).join('');
+    document.querySelectorAll('.tag-remove').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.getElementById(btn.dataset.id).checked = false;
+        updateSelectedBar();
+      });
+    });
+  }
+}
+
+allChips.forEach(chip => chip.addEventListener('change', updateSelectedBar));
+
+clearAllBtn.addEventListener('click', () => {
+  allChips.forEach(c => c.checked = false);
+  updateSelectedBar();
+});
+
+// Search filter
+searchInput.addEventListener('input', function () {
+  const q = this.value.toLowerCase().trim();
+  allChips.forEach(chip => {
+    const label = chip.closest('.chip');
+    const text = chip.value.replace(/_/g, ' ');
+    label.style.display = (q === '' || text.includes(q)) ? '' : 'none';
+  });
+  // Show all categories when searching
+  if (q) {
+    categories.forEach(c => c.style.display = '');
+    tabs.forEach(t => t.classList.remove('active'));
+  }
+});
+
+// Category tabs
+tabs.forEach(tab => {
+  tab.addEventListener('click', function () {
+    tabs.forEach(t => t.classList.remove('active'));
+    this.classList.add('active');
+    searchInput.value = '';
+    allChips.forEach(chip => chip.closest('.chip').style.display = '');
+    const cat = this.dataset.cat;
+    if (cat === 'all') {
+      categories.forEach(c => c.style.display = '');
+    } else {
+      categories.forEach(c => {
+        c.style.display = c.dataset.catId === cat ? '' : 'none';
+      });
+    }
+  });
+});
+
+// Submit loading state
+document.getElementById('predictForm').addEventListener('submit', function () {
+  const btn = document.getElementById('submitBtn');
+  btn.querySelector('.btn-text').style.display = 'none';
+  btn.querySelector('.btn-loading').style.display = 'inline';
+  btn.disabled = true;
+});
+</script>
+{% endblock %}

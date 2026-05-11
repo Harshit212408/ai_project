@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Result — {{ prediction.predicted_disease }} — MediScan AI{% endblock %}
+
+{% block content %}
+<div class="result-page">
+
+  <!-- Top actions -->
+  <div class="result-actions-top">
+    <a href="{{ url_for('predict.symptom_input') }}" class="btn btn-outline btn-sm">← Check Again</a>
+    <a href="{{ url_for('history.history') }}" class="btn btn-outline btn-sm">📋 My History</a>
+  </div>
+
+  <!-- Main result card -->
+  {% set severity = disease.severity_level if disease else 'Unknown' %}
+  <div class="result-card result-severity-{{ severity.lower() }}">
+    <div class="result-card-inner">
+
+      <div class="result-left">
+        <div class="result-label">AI Prediction Result</div>
+        <h1 class="result-disease">{{ prediction.predicted_disease }}</h1>
+
+        <div class="result-meta">
+          <span class="badge badge-{{ severity.lower() }} badge-lg">{{ severity }}</span>
+          <span class="result-date">📅 {{ prediction.created_at.strftime('%d %b %Y, %I:%M %p') }}</span>
+        </div>
+
+        {% if disease %}
+          <p class="result-description">{{ disease.description }}</p>
+        {% endif %}
+      </div>
+
+      <!-- Confidence gauge -->
+      <div class="result-right">
+        <div class="confidence-gauge" id="confidenceGauge"
+             data-value="{{ prediction.confidence_percent() }}">
+          <svg viewBox="0 0 120 120" class="gauge-svg">
+            <circle cx="60" cy="60" r="50" class="gauge-track"/>
+            <circle cx="60" cy="60" r="50" class="gauge-fill"
+                    id="gaugeFill" stroke-dasharray="0 314"/>
+          </svg>
+          <div class="gauge-center">
+            <span class="gauge-pct" id="gaugePct">0%</span>
+            <span class="gauge-sub">Confidence</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Advice card -->
+  {% if disease %}
+  <div class="advice-card">
+    <h2 class="advice-title">💡 General Health Advice</h2>
+    <p class="advice-text">{{ disease.general_advice }}</p>
+    <div class="advice-disclaimer">
+      ⚠️ <strong>This is not a medical diagnosis.</strong> Please consult a qualified healthcare professional before taking any action based on this prediction.
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Symptoms submitted -->
+  <div class="info-card">
+    <h2 class="info-title">🩺 Symptoms You Reported</h2>
+    <div class="symptom-tags-result">
+      {% for symptom in selected_symptoms %}
+        <span class="result-symptom-tag">{{ symptom | replace('_',' ') | title }}</span>
+      {% endfor %}
+    </div>
+  </div>
+
+  <!-- Top 3 alternatives -->
+  {% if top3 and top3 | length > 1 %}
+  <div class="info-card">
+    <h2 class="info-title">📊 Other Possibilities</h2>
+    <p class="info-sub">The model also considered these conditions based on your symptoms:</p>
+    <div class="alternatives-list">
+      {% for alt in top3 %}
+        <div class="alt-row {% if loop.index == 1 %}alt-top{% endif %}">
+          <span class="alt-rank">#{{ loop.index }}</span>
+          <span class="alt-name">{{ alt.disease }}</span>
+          <div class="alt-bar-wrap">
+            {% set prob = alt.prob %}
+            <div class="alt-bar" style="width: {{ prob }}%;"></div>
+          </div>
+          <span class="alt-pct">{{ alt.prob }}%</span>
+        </div>
+      {% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
+  <!-- Bottom actions -->
+  <div class="result-actions-bottom">
+    <a href="{{ url_for('predict.symptom_input') }}" class="btn btn-primary btn-lg">🔄 New Prediction</a>
+    <a href="{{ url_for('history.history') }}" class="btn btn-outline btn-lg">📋 View All History</a>
+  </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Animate confidence gauge on load
+window.addEventListener('load', function () {
+  const gauge = document.getElementById('confidenceGauge');
+  const fill  = document.getElementById('gaugeFill');
+  const pctEl = document.getElementById('gaugePct');
+  const target = parseFloat(gauge.dataset.value);
+  const circumference = 2 * Math.PI * 50; // r=50
+
+  let current = 0;
+  const duration = 1200;
+  const startTime = performance.now();
+
+  function animate(now) {
+    const elapsed = now - startTime;
+    const progress = Math.min(elapsed / duration, 1);
+    const eased = 1 - Math.pow(1 - progress, 3);
+    current = eased * target;
+
+    const dashLen = (current / 100) * circumference;
+    fill.setAttribute('stroke-dasharray', `${dashLen} ${circumference}`);
+
+    // Color by confidence
+    let color = '#ef4444';
+    if (current >= 80) color = '#22c55e';
+    else if (current >= 60) color = '#f59e0b';
+    else if (current >= 40) color = '#06b6d4';
+    fill.style.stroke = color;
+
+    pctEl.textContent = Math.round(current) + '%';
+    if (progress < 1) requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+});
+</script>
+{% endblock %}
