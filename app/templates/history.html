@@ -1,99 +1,95 @@
-{% extends "base.html" %}
-{% block title %}My History — MediScan AI{% endblock %}
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Review your saved prediction history in MediScan AI." />
+  <title>My History — MediScan AI</title>
+  <link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+  <div class="page-shell">
+    <header class="page-header">
+      <div>
+        <span class="section-tag">History</span>
+        <h1>My prediction history</h1>
+        <p>Review past results and manage saved records securely.</p>
+      </div>
+      <div class="page-actions">
+        <a href="/predict" class="btn btn-primary">New Prediction</a>
+      </div>
+    </header>
 
-{% block content %}
-<div class="history-page">
+    <% if (messages && Object.keys(messages).length) { %>
+      <div class="flash-container">
+        <% for (const type in messages) { %>
+          <% messages[type].forEach(message => { %>
+            <div class="flash flash-<%= type %>">
+              <span class="flash-icon"><%= type === 'success' ? '✓' : type === 'danger' ? '✕' : type === 'warning' ? '⚠' : 'ℹ' %></span>
+              <span class="flash-msg"><%= message %></span>
+              <button class="flash-close" onclick="this.parentElement.remove()" aria-label="Close">×</button>
+            </div>
+          <% }) %>
+        <% } %>
+      </div>
+    <% } %>
 
-  <div class="history-header">
-    <div>
-      <span class="section-tag">Your Records</span>
-      <h1 class="history-title">Prediction History</h1>
-      <p class="history-subtitle">All your past symptom analyses are saved here for reference.</p>
-    </div>
-    <div class="history-header-actions">
-      <a href="{{ url_for('predict.symptom_input') }}" class="btn btn-primary">+ New Prediction</a>
-      {% if predictions %}
-        <form method="POST" action="{{ url_for('history.clear_history') }}"
-              onsubmit="return confirm('Clear all history? This cannot be undone.')">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-          <button type="submit" class="btn btn-danger btn-sm">🗑 Clear All</button>
-        </form>
-      {% endif %}
-    </div>
+    <% if (!predictions || !predictions.length) { %>
+      <section class="empty-state">
+        <p>No history found yet.</p>
+        <a href="/predict" class="btn btn-primary btn-lg">Check Symptoms Now</a>
+      </section>
+    <% } else { %>
+      <section class="history-list">
+        <% predictions.forEach(pred => { %>
+          <article class="history-card">
+            <div class="hcard-top">
+              <div class="hcard-disease">
+                <div class="hcard-name"><%= pred.predicted_disease %></div>
+                <div class="hcard-date"><%= pred.createdAtFormatted %> • <span class="hconf-pct"><%= pred.confidencePercent %>%</span></div>
+              </div>
+              <div>
+                <span class="badge badge-<%= (pred.disease && pred.disease.severity_level) ? pred.disease.severity_level.toLowerCase() : 'unknown' %>"><%= (pred.disease && pred.disease.severity_level) ? pred.disease.severity_level : 'Unknown' %></span>
+              </div>
+            </div>
+            <div class="hcard-symptoms">
+              <% (pred.selectedSymptoms || []).slice(0, 5).forEach(symptom => { %>
+                <span class="hsymptom-tag"><%= symptom.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) %></span>
+              <% }) %>
+              <% if ((pred.selectedSymptoms || []).length > 5) { %>
+                <span class="hsymptom-tag">+<%= pred.selectedSymptoms.length - 5 %> more</span>
+              <% } %>
+            </div>
+            <div class="hcard-actions">
+              <a href="/predict/result/<%= pred.id %>" class="btn btn-outline btn-sm">View Details</a>
+              <form method="POST" action="/history/delete/<%= pred.id %>" class="inline-form">
+                <input type="hidden" name="csrf_token" value="<%= csrfToken %>" />
+                <button type="submit" class="btn btn-danger btn-sm">Delete</button>
+              </form>
+            </div>
+          </article>
+        <% }) %>
+      </section>
+
+      <div class="pagination-row">
+        <% if (pagination.hasPrev) { %>
+          <a href="/history?page=<%= pagination.prevNum %>" class="page-btn">← Prev</a>
+        <% } %>
+        <% pagination.pageNumbers.forEach(page => { %>
+          <a href="/history?page=<%= page %>" class="page-btn <%= page === pagination.page ? 'page-btn-active' : '' %>"><%= page %></a>
+        <% }) %>
+        <% if (pagination.hasNext) { %>
+          <a href="/history?page=<%= pagination.nextNum %>" class="page-btn">Next →</a>
+        <% } %>
+      </div>
+
+      <form method="POST" action="/history/clear" class="clear-history-form">
+        <input type="hidden" name="csrf_token" value="<%= csrfToken %>" />
+        <button type="submit" class="btn btn-outline btn-sm">Clear All History</button>
+      </form>
+    <% } %>
   </div>
 
-  {% if not predictions %}
-    <div class="empty-state">
-      <div class="empty-icon">📋</div>
-      <h2 class="empty-title">No predictions yet</h2>
-      <p class="empty-desc">Start your first symptom check to see results here.</p>
-      <a href="{{ url_for('predict.symptom_input') }}" class="btn btn-primary btn-lg">Check Symptoms Now →</a>
-    </div>
-  {% else %}
-    <div class="history-grid">
-      {% for pred in predictions %}
-        <div class="history-card">
-          <div class="hcard-top">
-            <div class="hcard-disease">
-              <span class="hcard-name">{{ pred.predicted_disease }}</span>
-              {% set sev = 'Unknown' %}
-              {% if pred.disease_ref %}{% set sev = pred.disease_ref.severity_level %}{% endif %}
-              <span class="badge badge-{{ sev.lower() }}">{{ sev }}</span>
-            </div>
-            <span class="hcard-date">{{ pred.created_at.strftime('%d %b %Y') }}</span>
-          </div>
-
-          <div class="hcard-confidence">
-            <div class="hconf-bar">
-              {% set confidence = pred.confidence_percent() %}
-              <div class="hconf-fill {% if confidence >= 80 %}hconf-high{% elif confidence >= 60 %}hconf-med{% else %}hconf-low{% endif %}" 
-                   style="width: {{ confidence }}%;"></div>
-            </div>
-            <span class="hconf-pct">{{ confidence }}% confidence</span>
-          </div>
-
-          <!-- Symptoms summary -->
-          <div class="hcard-symptoms">
-            {% for symptom in pred.symptoms_list()[:5] %}
-              <span class="hsymptom-tag">{{ symptom | replace('_',' ') | title }}</span>
-            {% endfor %}
-            {% if pred.symptoms_list() | length > 5 %}
-              <span class="hsymptom-more">+{{ pred.symptoms_list() | length - 5 }} more</span>
-            {% endif %}
-          </div>
-
-          <!-- Actions -->
-          <div class="hcard-actions">
-            <a href="{{ url_for('predict.view_result', pred_id=pred.id) }}" class="btn btn-outline btn-xs">View Details</a>
-            <form method="POST" action="{{ url_for('history.delete_prediction', pred_id=pred.id) }}"
-                  onsubmit="return confirm('Delete this record?')" style="display:inline">
-              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-              <button type="submit" class="btn btn-ghost btn-xs">🗑 Delete</button>
-            </form>
-          </div>
-        </div>
-      {% endfor %}
-    </div>
-
-    <!-- Pagination -->
-    {% if pagination.pages > 1 %}
-      <div class="pagination">
-        {% if pagination.has_prev %}
-          <a href="{{ url_for('history.history', page=pagination.prev_num) }}" class="page-btn">← Prev</a>
-        {% endif %}
-        {% for p in pagination.iter_pages(left_edge=2, right_edge=2, left_current=2, right_current=2) %}
-          {% if p %}
-            <a href="{{ url_for('history.history', page=p) }}"
-               class="page-btn {% if p == pagination.page %}page-btn-active{% endif %}">{{ p }}</a>
-          {% else %}
-            <span class="page-ellipsis">…</span>
-          {% endif %}
-        {% endfor %}
-        {% if pagination.has_next %}
-          <a href="{{ url_for('history.history', page=pagination.next_num) }}" class="page-btn">Next →</a>
-        {% endif %}
-      </div>
-    {% endif %}
-  {% endif %}
-</div>
-{% endblock %}
+  <script src="/static/js/main.js"></script>
+</body>
+</html>

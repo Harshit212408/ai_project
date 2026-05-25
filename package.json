@@ -1,0 +1,23 @@
+{
+  "name": "ai-disease-predictor",
+  "version": "1.0.0",
+  "description": "AI-powered disease prediction system",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js",
+    "train": "node ml/train_model.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^2.4.3",
+    "sql.js": "^1.12.0",
+    "cookie-parser": "^1.4.6",
+    "csrf": "^3.1.0",
+    "dotenv": "^16.4.5",
+    "ejs": "^3.1.10",
+    "express": "^4.19.2",
+    "express-flash": "^0.0.2",
+    "express-session": "^1.18.0",
+    "ml-random-forest": "^2.1.0"
+  }
+}
